@@ -1,3 +1,4 @@
+import os
 import socket
 import struct
 import time
@@ -5,27 +6,25 @@ import requests
 import json
 import random
 import threading
-import tkinter as tk
-from tkinter import font as tkfont
 
 
-# --- Логика парсинга координат (без изменений) ---
+# --- Логика парсинга координат ---
 def valid_coords(lat, lon):
     return -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
 
 
 def parse_coords(data):
+    # JSON: {"lat": 55.7, "lon": 37.6} (допускается опечатка "lan")
     try:
         obj = json.loads(data.decode("utf-8").strip())
         if isinstance(obj, dict):
-            lat = float(obj.get("lat"))
+            lat = float(obj["lat"])
             lon = float(obj.get("lon", obj.get("lan")))
-            if lon is not None:
-                lon = float(lon)
-                if valid_coords(lat, lon):
-                    return lat, lon
+            if valid_coords(lat, lon):
+                return lat, lon
     except Exception:
         pass
+    # Текст: "55.7,37.6"
     try:
         text = data.decode("utf-8").strip()
         if "," in text:
@@ -36,6 +35,7 @@ def parse_coords(data):
                 return lat, lon
     except Exception:
         pass
+    # Двоичный формат SimInTech: два double little-endian
     try:
         if len(data) >= 16:
             lat, lon = struct.unpack("<2d", data[:16])
@@ -46,17 +46,20 @@ def parse_coords(data):
     return None
 
 
-# --- Глобальные переменные настроек ---
-api_key = "3befcfd2478967d4a4d281df93942809"
+# --- Настройки (берутся из переменных окружения) ---
+api_key = os.environ.get("OPENWEATHER_API_KEY", "")
 current_lat = 55.7558  # Используем глобальные переменные для доступа из потока
 current_lon = 37.6173
 units = "metric"
 lang = "en"
 
-UDP_HOST = "127.0.0.1"
-UDP_PORT = 6501
+UDP_HOST = os.environ.get("UDP_HOST", "127.0.0.1")
+UDP_PORT = int(os.environ.get("UDP_PORT", "6501"))
 
-COORDS_PORT = 6502
+COORDS_PORT = int(os.environ.get("COORDS_PORT", "6502"))
+
+# HEADLESS=1 — без окна, только консоль (нужно для Docker)
+HEADLESS = os.environ.get("HEADLESS", "0") == "1"
 
 # --- Инициализация сокетов ---
 tx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -65,28 +68,39 @@ rx_sock.bind(("0.0.0.0", COORDS_PORT))
 rx_sock.setblocking(False)
 
 # --- GUI Setup ---
-root = tk.Tk()
-root.title("Weather UDP Monitor")
-root.geometry("400x350")
-root.configure(bg="#2b2b2b")
+root = None
+if not HEADLESS:
+    try:
+        import tkinter as tk
+        from tkinter import font as tkfont
 
-# Стили шрифтов
-font_large = tkfont.Font(family="Helvetica", size=48, weight="bold")
-font_med = tkfont.Font(family="Helvetica", size=14)
-font_small = tkfont.Font(family="Helvetica", size=10)
+        root = tk.Tk()
+    except Exception as e:
+        print(f"GUI unavailable ({e}), running headless")
+        root = None
 
-# Элементы интерфейса (Labels)
-lbl_city = tk.Label(root, text="Waiting for data...", font=font_med, fg="#ffffff", bg="#2b2b2b")
-lbl_city.pack(pady=(20, 5))
+if root is not None:
+    root.title("Weather UDP Monitor")
+    root.geometry("400x350")
+    root.configure(bg="#2b2b2b")
 
-lbl_coords = tk.Label(root, text=f"Lat: {current_lat}, Lon: {current_lon}", font=font_small, fg="#aaaaaa", bg="#2b2b2b")
-lbl_coords.pack(pady=0)
+    # Стили шрифтов
+    font_large = tkfont.Font(family="Helvetica", size=48, weight="bold")
+    font_med = tkfont.Font(family="Helvetica", size=14)
+    font_small = tkfont.Font(family="Helvetica", size=10)
 
-lbl_temp = tk.Label(root, text="--.-°C", font=font_large, fg="#ffcc00", bg="#2b2b2b")
-lbl_temp.pack(pady=20)
+    # Элементы интерфейса (Labels)
+    lbl_city = tk.Label(root, text="Waiting for data...", font=font_med, fg="#ffffff", bg="#2b2b2b")
+    lbl_city.pack(pady=(20, 5))
 
-lbl_details = tk.Label(root, text="", font=font_med, fg="#dddddd", bg="#2b2b2b", justify="left")
-lbl_details.pack(pady=10)
+    lbl_coords = tk.Label(root, text=f"Lat: {current_lat}, Lon: {current_lon}", font=font_small, fg="#aaaaaa", bg="#2b2b2b")
+    lbl_coords.pack(pady=0)
+
+    lbl_temp = tk.Label(root, text="--.-°C", font=font_large, fg="#ffcc00", bg="#2b2b2b")
+    lbl_temp.pack(pady=20)
+
+    lbl_details = tk.Label(root, text="", font=font_med, fg="#dddddd", bg="#2b2b2b", justify="left")
+    lbl_details.pack(pady=10)
 
 
 # Функция обновления GUI (вызывается из главного потока через root.after)
@@ -119,6 +133,8 @@ def weather_worker():
 
     print(f"Sending weather to {UDP_HOST}:{UDP_PORT} (UDP)")
     print(f"Waiting for coordinates on 0.0.0.0:{COORDS_PORT} (UDP)")
+    if not api_key:
+        print("OPENWEATHER_API_KEY is not set, using simulated weather")
 
     while True:
         try:
@@ -138,13 +154,19 @@ def weather_worker():
                 print(f"Coordinates updated: lat={current_lat:.6f}, lon={current_lon:.6f}")
 
             # 2. Запрос погоды
-            url = (
-                "https://api.openweathermap.org/data/2.5/weather"
-                f"?lat={current_lat:.6f}&lon={current_lon:.6f}&appid={api_key}&units={units}&lang={lang}"
-            )
-
             try:
-                j = requests.get(url, timeout=10).json()
+                if not api_key:
+                    raise RuntimeError("no API key")
+
+                url = "https://api.openweathermap.org/data/2.5/weather"
+                params = {
+                    "lat": f"{current_lat:.6f}",
+                    "lon": f"{current_lon:.6f}",
+                    "appid": api_key,
+                    "units": units,
+                    "lang": lang,
+                }
+                j = requests.get(url, params=params, timeout=10).json()
 
                 temp_c = j["main"]["temp"]
                 humidity_pct = j["main"]["humidity"]
@@ -164,7 +186,8 @@ def weather_worker():
                 last_city = city
 
             except Exception as e:
-                print(f"Weather API error: {e}, using simulated weather")
+                if api_key:
+                    print(f"Weather API error: {e}, using simulated weather")
 
                 # генерируем случайные значения
                 temp_c = last_temp + random.uniform(-1.5, 1.5)
@@ -184,14 +207,16 @@ def weather_worker():
                 f"Humidity:    {humidity_pct:.0f}%\n "
                 f"Pressure:    {pressure_mmhg:.0f} mmHg,\n "
                 f"Wind:        {wind_speed_ms:.1f} m/s, {wind_deg:.0f}°,\n "
-                f"Cloudiness:  {cloudiness_pct:.0f}%"
+                f"Cloudiness:  {cloudiness_pct:.0f}%",
+                flush=True,
             )
 
             # 4. Обновление GUI
             # Используем root.after, чтобы безопасно обновить интерфейс из потока
-            root.after(0, update_gui_labels,
-                       city, current_lat, current_lon, temp_c,
-                       humidity_pct, pressure_mmhg, wind_speed_ms, wind_deg, cloudiness_pct)
+            if root is not None:
+                root.after(0, update_gui_labels,
+                           city, current_lat, current_lon, temp_c,
+                           humidity_pct, pressure_mmhg, wind_speed_ms, wind_deg, cloudiness_pct)
 
             # 5. Отправка UDP
             payload = struct.pack(
@@ -213,12 +238,15 @@ def weather_worker():
 
 # --- Запуск ---
 if __name__ == "__main__":
-    # Запускаем логику в отдельном потоке (daemon=True, чтобы поток закрылся вместе с окном)
-    t = threading.Thread(target=weather_worker, daemon=True)
-    t.start()
-
-    # Запускаем главный цикл GUI
     try:
-        root.mainloop()
+        if root is None:
+            weather_worker()
+        else:
+            # Запускаем логику в отдельном потоке (daemon=True, чтобы поток закрылся вместе с окном)
+            t = threading.Thread(target=weather_worker, daemon=True)
+            t.start()
+
+            # Запускаем главный цикл GUI
+            root.mainloop()
     except KeyboardInterrupt:
         print("Program closed.")

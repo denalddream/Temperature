@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "simintech": {
+      "command": "python",
+      "args": ["-m", "simintech_mcp.server"]
+    }
+  }
+}

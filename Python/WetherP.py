@@ -5,13 +5,16 @@ import time
 import requests
 import json
 import random
+<<<<<<< HEAD
 import threading
 
 
+=======
+
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
 # --- Логика парсинга координат ---
 def valid_coords(lat, lon):
     return -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
-
 
 def parse_coords(data):
     # JSON: {"lat": 55.7, "lon": 37.6} (допускается опечатка "lan")
@@ -46,13 +49,20 @@ def parse_coords(data):
     return None
 
 
+<<<<<<< HEAD
 # --- Настройки (берутся из переменных окружения) ---
 api_key = os.environ.get("OPENWEATHER_API_KEY", "")
 current_lat = 55.7558  # Используем глобальные переменные для доступа из потока
+=======
+# --- Глобальные переменные настроек ---
+api_key = "3befcfd2478967d4a4d281df93942809"
+current_lat = 55.7558
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
 current_lon = 37.6173
 units = "metric"
 lang = "en"
 
+<<<<<<< HEAD
 UDP_HOST = os.environ.get("UDP_HOST", "127.0.0.1")
 UDP_PORT = int(os.environ.get("UDP_PORT", "6501"))
 
@@ -60,6 +70,11 @@ COORDS_PORT = int(os.environ.get("COORDS_PORT", "6502"))
 
 # HEADLESS=1 — без окна, только консоль (нужно для Docker)
 HEADLESS = os.environ.get("HEADLESS", "0") == "1"
+=======
+UDP_HOST = "127.0.0.1"
+UDP_PORT = 6501
+COORDS_PORT = 6502
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
 
 # --- Инициализация сокетов ---
 tx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -67,6 +82,7 @@ rx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 rx_sock.bind(("0.0.0.0", COORDS_PORT))
 rx_sock.setblocking(False)
 
+<<<<<<< HEAD
 # --- GUI Setup ---
 root = None
 if not HEADLESS:
@@ -120,9 +136,13 @@ def update_gui_labels(city, lat, lon, temp_c, humidity, pressure, wind_spd, wind
 
 # --- Основной рабочий поток (Weather Logic) ---
 def weather_worker():
+=======
+# --- Основной рабочий цикл ---
+def main():
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
     global current_lat, current_lon
 
-    # Храним последние значения (локально для потока)
+    # Храним последние значения
     last_temp = 20.0
     last_humidity = 50.0
     last_pressure = 1013.0
@@ -176,7 +196,7 @@ def weather_worker():
                 cloudiness_pct = j.get("clouds", {}).get("all", 0)
                 city = j.get("name", "-")
 
-                # обновляем последние значения
+                # Обновляем последние значения
                 last_temp = temp_c
                 last_humidity = humidity_pct
                 last_pressure = pressure_hpa
@@ -189,7 +209,7 @@ def weather_worker():
                 if api_key:
                     print(f"Weather API error: {e}, using simulated weather")
 
-                # генерируем случайные значения
+                # Генерируем случайные значения
                 temp_c = last_temp + random.uniform(-1.5, 1.5)
                 humidity_pct = max(0, min(100, last_humidity + random.uniform(-5, 5)))
                 pressure_hpa = last_pressure + random.uniform(-2, 2)
@@ -200,7 +220,7 @@ def weather_worker():
 
             pressure_mmhg = pressure_hpa * 0.75006156
 
-            # 3. Вывод в консоль
+            # 3. Вывод в консоль (для Docker logs)
             print(
                 f"{city} (lat={current_lat:.4f}, lon={current_lon:.4f}):\n "
                 f"Temperature: {temp_c:.1f}°C,\n "
@@ -211,6 +231,7 @@ def weather_worker():
                 flush=True,
             )
 
+<<<<<<< HEAD
             # 4. Обновление GUI
             # Используем root.after, чтобы безопасно обновить интерфейс из потока
             if root is not None:
@@ -219,6 +240,9 @@ def weather_worker():
                            humidity_pct, pressure_mmhg, wind_speed_ms, wind_deg, cloudiness_pct)
 
             # 5. Отправка UDP
+=======
+            # 4. Отправка UDP
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
             payload = struct.pack(
                 "<5d",
                 float(temp_c),
@@ -232,13 +256,13 @@ def weather_worker():
             time.sleep(10)
 
         except Exception as e:
-            print(f"Error in worker loop: {e}")
+            print(f"Error in main loop: {e}")
             time.sleep(5)
-
 
 # --- Запуск ---
 if __name__ == "__main__":
     try:
+<<<<<<< HEAD
         if root is None:
             weather_worker()
         else:
@@ -250,3 +274,8 @@ if __name__ == "__main__":
             root.mainloop()
     except KeyboardInterrupt:
         print("Program closed.")
+=======
+        main()
+    except KeyboardInterrupt:
+        print("\nProgram closed.")
+>>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0

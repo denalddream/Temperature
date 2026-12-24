@@ -1,8 +1,8 @@
 FROM python:3.14-slim
 WORKDIR /app
-<<<<<<< HEAD
 
-RUN pip install --no-cache-dir requests
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY Python/WetherP.py .
 
@@ -14,11 +14,6 @@ ENV HEADLESS=1 \
     COORDS_PORT=6502 \
     PYTHONUNBUFFERED=1
 
-=======
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY ./Python .
->>>>>>> 66cec77613ec8501a8f9d2be300fd7da1e82d0a0
 EXPOSE 6502/udp
 
 CMD ["python", "WetherP.py"]
